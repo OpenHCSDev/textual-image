@@ -151,7 +151,9 @@ def test_probe_terminal_da_only_no_sixel() -> None:
 
 
 @mark.parametrize("ioctl_result", [OSError(), (0, 0, 0, 0), (0, 80, 640, 0), (24, 0, 0, 480)])
-def test_probe_terminal_queries_cell_size_when_ioctl_unavailable(ioctl_result) -> None:
+def test_probe_terminal_queries_cell_size_when_ioctl_unavailable(
+    ioctl_result: OSError | tuple[int, int, int, int],
+) -> None:
     _clear_probe_cache()
 
     @contextmanager
