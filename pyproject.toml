@@ -47,7 +47,7 @@ Issues = "https://github.com/lnqs/textual-image/issues"
 
 [project.optional-dependencies]
 textual = [
-    "textual>=0.68.0",
+    "textual-nominal>=0.1.0",
 ]
 numpy = [
     "numpy>=2.0.0",

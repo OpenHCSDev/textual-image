@@ -13,24 +13,24 @@ async def test_app() -> None:
 
     from textual_image.widget import Image
 
-    class TestApp(App[None]):
-        CSS = """
-        .auto {
-            width: auto;
-            height: auto;
-        }
-        .fixed {
-            width: 10;
-            height: 10;
-        }
-        """
+    from textual.engine import AUTO
 
+    class TestApp(App[None]):
         def compose(self) -> ComposeResult:
             yield Image(TEST_IMAGE)
-            yield Image(TEST_IMAGE, classes="auto")
-            yield Image(TEST_IMAGE, classes="fixed")
+            auto_img = Image(TEST_IMAGE)
+            auto_img.hull.set_width(AUTO)
+            auto_img.hull.set_height(AUTO)
+            yield auto_img
+            fixed_img = Image(TEST_IMAGE)
+            fixed_img.hull.set_width(10)
+            fixed_img.hull.set_height(10)
+            yield fixed_img
             yield Image()
-            yield Image(classes="auto")
+            empty_auto = Image()
+            empty_auto.hull.set_width(AUTO)
+            empty_auto.hull.set_height(AUTO)
+            yield empty_auto
 
     app = TestApp()
 
