@@ -17,24 +17,24 @@ async def test_app() -> None:
 
     from textual_image.widget.sixel import Image
 
-    class TestApp(App[None]):
-        CSS = """
-        .auto {
-            width: auto;
-            height: auto;
-        }
-        .fixed {
-            width: 10;
-            height: 10;
-        }
-        """
+    from textual.engine import AUTO
 
+    class TestApp(App[None]):
         def compose(self) -> ComposeResult:
             yield Image(TEST_IMAGE)
-            yield Image(TEST_IMAGE, classes="auto")
-            yield Image(TEST_IMAGE, classes="fixed")
+            auto_img = Image(TEST_IMAGE)
+            auto_img.hull.set_width(AUTO)
+            auto_img.hull.set_height(AUTO)
+            yield auto_img
+            fixed_img = Image(TEST_IMAGE)
+            fixed_img.hull.set_width(10)
+            fixed_img.hull.set_height(10)
+            yield fixed_img
             yield Image()
-            yield Image(classes="auto")
+            empty_auto = Image()
+            empty_auto.hull.set_width(AUTO)
+            empty_auto.hull.set_height(AUTO)
+            yield empty_auto
 
     app = TestApp()
 
@@ -98,7 +98,7 @@ def test_image_to_sixels_inside_tmux_uses_native_sixel() -> None:
 @skipUnless(TEXTUAL_ENABLED, "Textual support disabled")
 async def test_handling_no_screen_on_render() -> None:
     from textual.app import App, ComposeResult
-    from textual.dom import NoScreen
+    from textual.engine import NoScreen
     from textual.geometry import Region
 
     from textual_image.widget.sixel import Image, _ImageSixelImpl
@@ -145,17 +145,19 @@ async def test_render_lines_clears_widget_area_before_sixel() -> None:
 
     from textual_image.widget.sixel import Image, _ImageSixelImpl
 
-    class TestApp(App[None]):
-        CSS = """
-        Image {
-            width: 4;
-            height: 3;
-            background: red;
-        }
-        """
+    from textual.color import Color
+    from textual.engine import Material
+    from textual_image.widget.sixel import _NoopRenderable
 
+    class RedImage(Image, Renderable=_NoopRenderable):
+        material = Material(surface=Color.parse("red"))
+
+    class TestApp(App[None]):
         def compose(self) -> ComposeResult:
-            yield Image(PILImage.new("RGBA", (2, 2), (0, 0, 0, 0)))
+            img = RedImage(PILImage.new("RGBA", (2, 2), (0, 0, 0, 0)))
+            img.hull.set_width(4)
+            img.hull.set_height(3)
+            yield img
 
     app = TestApp()
 

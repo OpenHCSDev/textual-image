@@ -6,7 +6,6 @@ from typing import IO, Callable, Literal, Tuple, Type, cast
 from PIL import Image as PILImage
 from PIL import UnidentifiedImageError
 from textual.app import ComposeResult, RenderResult
-from textual.css.styles import RenderStyles
 from textual.geometry import Size
 from textual.widget import Widget
 from typing_extensions import override
@@ -29,7 +28,6 @@ class Image(Widget):
         Renderable: Type[ImageRenderable],
         can_focus: bool | None = None,
         can_focus_children: bool | None = None,
-        inherit_css: bool = True,
         inherit_bindings: bool = True,
     ) -> None:
         """Initializes sub classes.
@@ -42,7 +40,7 @@ class Image(Widget):
             inherit_css: If CSS should be inherited.
             inherit_bindings: If bindings should be inherited.
         """
-        super().__init_subclass__(can_focus, can_focus_children, inherit_css, inherit_bindings)
+        super().__init_subclass__(can_focus=can_focus, can_focus_children=can_focus_children, inherit_bindings=inherit_bindings)
         cls._Renderable = Renderable
 
     def __init__(
@@ -51,7 +49,6 @@ class Image(Widget):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
         disabled: bool = False,
         on_error: Callable[[Exception], Widget] | None = None,
     ) -> None:
@@ -66,7 +63,7 @@ class Image(Widget):
             disabled: Whether the widget is disabled or not.
             on_error: Function that should be called if there is an error while opening image.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._renderable: ImageRenderable | None = None
         self._image: StrOrBytesPath | IO[bytes] | PILImage.Image | None = None
         self._image_width: int = 0
@@ -170,14 +167,14 @@ class Image(Widget):
         return height
 
     def _get_styled_size(self) -> Tuple[None | Literal["auto"] | int, None | Literal["auto"] | int]:
-        width = self._get_styled_dimension(self.styles, "width")
-        height = self._get_styled_dimension(self.styles, "height")
+        width = self._get_styled_dimension("width")
+        height = self._get_styled_dimension("height")
         return width, height
 
     def _get_styled_dimension(
-        self, styles: RenderStyles, dimension: Literal["width", "height"]
+        self, dimension: Literal["width", "height"]
     ) -> None | Literal["auto"] | int:
-        style = getattr(styles, dimension)
+        style = getattr(self.geometry, dimension)
         if style is None:
             return None
         elif style.is_auto:

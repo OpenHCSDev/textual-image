@@ -9,8 +9,9 @@ from rich.control import Control
 from rich.measure import Measurement
 from rich.segment import ControlType, Segment
 from rich.style import Style
+from textual import on
 from textual.app import ComposeResult
-from textual.dom import NoScreen
+from textual.engine import FullHeightPercent, FullWidthPercent, NoScreen
 from textual.geometry import Region, Size
 from textual.message import Message
 from textual.strip import Strip
@@ -59,13 +60,7 @@ class _CachedSixels(NamedTuple):
 
 
 class _NoopRenderable:
-    """Image renderable rendering nothing.
-
-    Used by the Sixel image as placeholder.
-    Rendering the Sixel renderable doesn't work with Textual as it relies on printable segments.
-    Instead, Sixel data is injected into the rendering process. To keep our base class happy, we use this class
-    as renderable passed to it.
-    """
+    """Image renderable rendering nothing."""
 
     def __init__(
         self,
@@ -85,87 +80,8 @@ class _NoopRenderable:
         pass
 
 
-class Image(BaseImage, Renderable=_NoopRenderable):
-    """Textual `Widget` to render images as Sixels (<https://en.wikipedia.org/wiki/Sixel>) in the terminal."""
-
-    DEFAULT_OPTIONS: ClassVar[SixelOptions | None] = None
-    """Default ``SixelOptions`` used when no ``sixel_options`` is passed to ``__init__``.
-
-    ``None`` defers to ``image_to_sixels``' own default.  Subclasses can
-    override this to change the project-wide default without having to pass
-    ``sixel_options`` at every call site.
-    """
-
-    def __init__(
-        self,
-        image: StrOrBytesPath | IO[bytes] | PILImage.Image | None = None,
-        *,
-        name: str | None = None,
-        id: str | None = None,
-        classes: str | None = None,
-        disabled: bool = False,
-        sixel_options: SixelOptions | None = None,
-        on_error: Callable[[Exception], Widget] | None = None,
-    ) -> None:
-        """Initialize the Image widget.
-
-        Args:
-            image: The image to display.
-            name: The name of the widget.
-            id: The ID of the widget in the DOM.
-            classes: The CSS classes for the widget.
-            disabled: Whether the widget is disabled or not.
-            sixel_options: Sixel encoding options.  When ``None``, falls back to
-                ``self.DEFAULT_OPTIONS``.
-        """
-        super().__init__(image=image, name=name, id=id, classes=classes, disabled=disabled, on_error=on_error)
-        self._sixel_options = sixel_options if sixel_options is not None else self.DEFAULT_OPTIONS
-        self._is_failed: bool = False
-
-    @override
-    @BaseImage.image.setter  # type: ignore
-    def image(self, value: StrOrBytesPath | IO[bytes] | PILImage.Image | None) -> None:
-        super(__class__, type(self)).image.fset(self, value)  # type: ignore
-        self.refresh(recompose=True)
-
-    def compose(self) -> ComposeResult:
-        """Called by Textual to create child widgets."""
-        yield _ImageSixelImpl(self.image, self._sixel_options)
-
-    def on__image_sixel_impl_failed(self, event: "_ImageSixelImpl.Failed") -> None:
-        event.stop()
-
-        if self._is_failed:
-            return  # can mount widget twice without it
-
-        self._is_failed = True
-        if self.on_error is not None:
-            self.remove_children(_ImageSixelImpl)
-            self.mount(self.on_error(event.exc))
-        else:
-            raise event.exc
-
-
-class _ImageSixelImpl(Widget, can_focus=False, inherit_css=False):
-    """Widget implementation injecting Sixel data into the rendering process.
-
-    This class is meant to be used only by `textual_image.widgets.sixel.Image`.
-    It creates and renders Sixel data.
-
-    It is done in this child widget to simplify the process -- this class assumes it never
-    has to render any borders or spacings, but only the parent will if required by the user.
-    We assume `self.region == self.content_region` in this class, which allows to the `crop`
-    parameter in `render_lines()` directly on our image data without having to deal with
-    gutters, as well as moving the cursor after rendering the sixel data to an easily
-    determinable position.
-    """
-
-    DEFAULT_CSS = """
-    _ImageData {
-        width: 100%;
-        height: 100%;
-    }
-    """
+class _ImageSixelImpl(FullWidthPercent, FullHeightPercent, Widget, can_focus=False):
+    """Widget implementation injecting Sixel data into the zero-CSS Arena rendering pipeline."""
 
     class Failed(Message):
         def __init__(self, exc: Exception) -> None:
@@ -185,15 +101,12 @@ class _ImageSixelImpl(Widget, can_focus=False, inherit_css=False):
 
     @override
     def render_lines(self, crop: Region) -> list[Strip]:
-        # We don't render anything if the screen isn't active. Textual may try to tint the widget which leads to weird
-        # effects.
         try:
             if not self.image or not self.screen.is_active:
                 return []
-        except NoScreen:  # if no screen, return empty list
+        except NoScreen:
             return []
 
-        # Inject the sixel data. We can only do it here because we don't know the crop region before.
         terminal_sizes = get_cell_size()
         background = self._get_background_rgba()
 
@@ -268,3 +181,46 @@ class _ImageSixelImpl(Widget, can_focus=False, inherit_css=False):
             Segment(sixel_data, style=_NULL_STYLE, control=((ControlType.CURSOR_FORWARD, 0),)),
             Segment(Control.move_to(visible_region.right, visible_region.bottom).segment.text, style=_NULL_STYLE),
         ]
+
+
+class Image(BaseImage, Renderable=_NoopRenderable):
+    """Textual `Widget` to render images as Sixels (<https://en.wikipedia.org/wiki/Sixel>) in the terminal."""
+
+    DEFAULT_OPTIONS: ClassVar[SixelOptions | None] = None
+
+    def __init__(
+        self,
+        image: StrOrBytesPath | IO[bytes] | PILImage.Image | None = None,
+        *,
+        name: str | None = None,
+        id: str | None = None,
+        disabled: bool = False,
+        sixel_options: SixelOptions | None = None,
+        on_error: Callable[[Exception], Widget] | None = None,
+    ) -> None:
+        super().__init__(image=image, name=name, id=id, disabled=disabled, on_error=on_error)
+        self._sixel_options = sixel_options if sixel_options is not None else self.DEFAULT_OPTIONS
+        self._is_failed: bool = False
+
+    @override
+    @BaseImage.image.setter  # type: ignore
+    def image(self, value: StrOrBytesPath | IO[bytes] | PILImage.Image | None) -> None:
+        super(__class__, type(self)).image.fset(self, value)  # type: ignore
+        self.refresh(recompose=True)
+
+    def compose(self) -> ComposeResult:
+        yield _ImageSixelImpl(self.image, self._sixel_options)
+
+    @on(_ImageSixelImpl.Failed)
+    def _handle_sixel_impl_failed(self, event: _ImageSixelImpl.Failed) -> None:
+        event.stop()
+
+        if self._is_failed:
+            return
+
+        self._is_failed = True
+        if self.on_error is not None:
+            self.remove_children(_ImageSixelImpl)
+            self.mount(self.on_error(event.exc))
+        else:
+            raise event.exc
